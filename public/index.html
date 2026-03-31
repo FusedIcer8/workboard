@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <h1>Workboard</h1>
+      <span class="subtitle">Claude Code Task Orchestrator</span>
+    </div>
+    <div class="header-right">
+      <div class="stats" id="stats"></div>
+      <button class="btn btn-run" onclick="runNext()" title="Start next queued task">Run Next</button>
+      <button class="btn btn-primary" onclick="openModal()">+ New Task</button>
+    </div>
+  </header>
+
+  <nav class="tab-bar">
+    <button class="tab active" data-tab="board" onclick="switchTab('board')">Board</button>
+    <button class="tab" data-tab="agents" onclick="switchTab('agents')">
+      Agents <span class="tab-badge" id="active-agent-count" style="display:none">0</span>
+    </button>
+    <button class="tab" data-tab="history" onclick="switchTab('history')">History</button>
+  </nav>
+
+  <main>
+    <!-- TAB: Board -->
+    <div class="tab-content active" id="tab-board">
+      <div class="board">
+        <div class="column" id="col-queued">
+          <div class="column-header">
+            <span class="col-dot queued"></span> Queued
+            <button class="btn btn-run-sm btn-sm" onclick="runAll()" title="Start all queued" style="margin-left:auto;margin-right:4px">Run All</button>
+            <span class="col-count" id="count-queued">0</span>
+          </div>
+          <div class="card-list" id="list-queued"></div>
+        </div>
+        <div class="column" id="col-in_progress">
+          <div class="column-header">
+            <span class="col-dot in_progress"></span> In Progress
+            <span class="col-count" id="count-in_progress">0</span>
+          </div>
+          <div class="card-list" id="list-in_progress"></div>
+        </div>
+        <div class="column" id="col-awaiting_input">
+          <div class="column-header">
+            <span class="col-dot awaiting_input"></span> Needs Input
+            <span class="col-count" id="count-awaiting_input">0</span>
+          </div>
+          <div class="card-list" id="list-awaiting_input"></div>
+        </div>
+        <div class="column" id="col-completed">
+          <div class="column-header">
+            <span class="col-dot completed"></span> Completed
+            <span class="col-count" id="count-completed">0</span>
+          </div>
+          <div class="card-list" id="list-completed"></div>
+        </div>
+        <div class="column" id="col-failed">
+          <div class="column-header">
+            <span class="col-dot failed"></span> Failed
+            <span class="col-count" id="count-failed">0</span>
+          </div>
+          <div class="card-list" id="list-failed"></div>
+        </div>
+      </div>
+
+      <section class="activity-section">
+        <h2>Activity Log</h2>
+        <div id="activity-log" class="activity-log"></div>
+      </section>
+    </div>
+
+    <!-- TAB: Agents -->
+    <div class="tab-content" id="tab-agents">
+      <!-- Active agents -->
+      <section class="agents-active">
+        <h2>Active Agents</h2>
+        <div id="active-agents" class="agent-grid">
+          <div class="empty-state">No agents currently running</div>
+        </div>
+      </section>
+
+      <!-- Recent agent sessions -->
+      <section class="agents-recent">
+        <h2>Recent Sessions</h2>
+        <div id="recent-sessions" class="session-list"></div>
+      </section>
+
+      <!-- Agent inventory -->
+      <section class="agents-inventory">
+        <h2>Agent Inventory</h2>
+        <p class="section-subtitle">Available specialist agents for task delegation</p>
+        <div class="inventory-grid" id="agent-inventory"></div>
+      </section>
+    </div>
+
+    <!-- TAB: History -->
+    <div class="tab-content" id="tab-history">
+      <div class="history-controls">
+        <input type="text" id="history-search" placeholder="Search tasks..." class="history-input" oninput="loadHistory()">
+        <select id="history-status" class="history-select" onchange="loadHistory()">
+          <option value="">All Statuses</option>
+          <option value="queued">Queued</option>
+          <option value="in_progress">In Progress</option>
+          <option value="awaiting_input">Needs Input</option>
+          <option value="completed">Completed</option>
+          <option value="failed">Failed</option>
+        </select>
+        <select id="history-tag" class="history-select" onchange="loadHistory()">
+          <option value="">All Tags</option>
+        </select>
+      </div>
+      <div id="history-table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Title</th>
+              <th>Agent</th>
+              <th>Priority</th>
+              <th>Tags</th>
+              <th>Created</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+      <div class="history-pagination" id="history-pagination"></div>
+    </div>
+  </main>
+
+  <!-- New/Edit Task Modal -->
+  <div class="modal-overlay" id="modal-overlay" onclick="closeModal()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2 id="modal-title">New Task</h2>
+        <button class="btn-close" onclick="closeModal()">&times;</button>
+      </div>
+      <form id="task-form" onsubmit="handleSubmit(event)">
+        <input type="hidden" id="form-id">
+
+        <label for="form-title">Title</label>
+        <input type="text" id="form-title" placeholder="Short description of the task" required>
+
+        <label for="form-prompt">Prompt</label>
+        <textarea id="form-prompt" rows="8" placeholder="Natural language instructions for Claude. Be specific about what to do, where, and how to verify success." required></textarea>
+
+        <label for="form-priority">Priority</label>
+        <select id="form-priority">
+          <option value="critical">Critical</option>
+          <option value="high">High</option>
+          <option value="medium" selected>Medium</option>
+          <option value="low">Low</option>
+        </select>
+
+        <label>Auto-Assigned Agent</label>
+        <div class="auto-agent-display" id="auto-agent-display">
+          <span class="auto-agent-placeholder">Start typing to auto-detect agent...</span>
+        </div>
+        <input type="hidden" id="form-agent" value="">
+
+        <label for="form-dir">Working Directory (optional)</label>
+        <input type="text" id="form-dir" placeholder="/absolute/path/to/repo">
+
+        <label for="form-tags">Tags (comma-separated, optional)</label>
+        <input type="text" id="form-tags" placeholder="frontend, bug, refactor">
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="form-submit">Create Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Task Detail Modal -->
+  <div class="modal-overlay" id="detail-overlay" onclick="closeDetail()">
+    <div class="modal modal-wide" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2 id="detail-title">Task Detail</h2>
+        <button class="btn-close" onclick="closeDetail()">&times;</button>
+      </div>
+      <div id="detail-body"></div>
+    </div>
+  </div>
+
+  <!-- Response Modal -->
+  <div class="modal-overlay" id="respond-overlay" onclick="closeRespond()">
+    <div class="modal modal-wide" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Agent Needs Your Input</h2>
+        <button class="btn-close" onclick="closeRespond()">&times;</button>
+      </div>
+      <div id="respond-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
